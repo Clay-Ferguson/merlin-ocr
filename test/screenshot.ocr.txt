@@ -1,0 +1,60 @@
+Large language model
+64 languages V
+Article Talk
+Read Edit View history Tools V
+From Wikipedia, the free encyclopedia
+"LLM" redirects here. For other uses, see LLM (disambiguation).
+This article's lead section may be too technical for most readers to understand. Please
+help improve it to make it understandable to non-experts. (January 2026) (Learn how and when to
+remove this message)
+Alarge language model (LLM) is a computational model designed to perform natural
+Part of a series on
+language processing tasks, especially language generation, using contextual
+Machine learning
+relationships derived from a large set of training data.1112] LLMS can generate,
+and data mining
+summarize, translate and parse text in a variety of contexts, [3] and are the technological
+Paradigms
+[show]
+underpinning of modern chatbots. [4] LLMS can accurately mimic natural language
+Problems
+[show]
+patterns because they are trained on collections of human-written text.5] For the same
+Supervised learning
+[show]
+reason, biased or inaccurate training data can make a LLM's output less reliable.(6]
+(classification - regression)
+Clustering
+[show]
+As of 2024, the largest and most capable LLMS are all based on transformer
+Dimensionality reduction [show]
+architectures, which can be more efficient and parallelizablel than earlier statistical and
+Structured
+[show]
+recurrent neural network models.(8] Research into other architectures, such as state
+prediction
+space models, is ongoing. [9J[10]
+Anomaly detection
+[show]
+Neural networks
+[hide]
+Models like GPT, BERT, and their successors used these advances to demonstrate
+Autoencoder : Deep learning -
+emergent benaviors at scale, such as finding specific data from a large data set and
+Feedforward neural network -
+[11]
+Recurrent neural network (LSTM - GRU -
+compositional reasoning.
+ESN - reservoir computing)
+Boltzmann machine (Restricted) - GAN :
+Benchmark evaluations for LLMS test a model's ability to perform one or more language
+Diffusion model : SOM :
+tasks. Modern LLMS may face comprehensive, multi-task evaluations measuring
+Convolutional neural network (U-Net - LeNet :
+reasoning, factual accuracy, alignment, and safety./12113] Optimizing training sessions to
+AlexNet - DeepDream) : Neural field
+(Neural radiance field :
+pass benchmarks may result in a model that adheres too closely to benchmark outputs
+Pnysics-Informed neural networks) :
+without genuine generalization or robust capability improvements./14
+Transformer (Vision) - Mamba -

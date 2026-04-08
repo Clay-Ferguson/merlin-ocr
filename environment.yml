@@ -1,0 +1,9 @@
+name: merlin
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+    - "python-doctr[torch]"

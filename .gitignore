@@ -1,0 +1,20 @@
+# Output files
+output.txt
+*.out
+*.debug.log
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Conda
+.conda/
+
+# IDE
+.vscode/*
+!.vscode/settings.json
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,4 @@
+{
+    "python.defaultInterpreterPath": "~/miniconda3/envs/merlin/bin/python",
+    "python.terminal.activateEnvironment": true
+}
