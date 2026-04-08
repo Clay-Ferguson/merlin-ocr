@@ -13,7 +13,7 @@ This makes it useful for extracting text from web pages, terminal screenshots, c
 1. **Image loading** — DocTR reads the input image directly (no manual preprocessing needed).
 2. **Text detection** — A neural network (`db_resnet50`) locates text regions in the image.
 3. **Text recognition** — A second neural network (`crnn_vgg16_bn`) reads each detected word.
-4. **Output** — Words are grouped into lines and blocks by DocTR's layout analysis, then written as plain text.
+4. **Output** — Words are grouped into lines and blocks by DocTR's layout analysis, then written to one or more output files depending on the requested format(s).
 
 ---
 
@@ -49,18 +49,20 @@ conda activate merlin
 ### Single Image
 
 ```bash
-python merlin_ocr.py <input_image> <output_file>
+python merlin_ocr.py <input_image> [output_file]
 ```
+
+If `output_file` is omitted, the txt output is written to `<input_image_basename>.ocr.txt` alongside the source image.
 
 Example:
 
 ```bash
-python merlin_ocr.py screenshot.png screenshot.txt
+python merlin_ocr.py screenshot.png screenshot.ocr.txt
 ```
 
 ### Batch Mode (Folder)
 
-Process every image in a folder at once. Output files are named `<image_basename>.ocr.txt` and placed alongside the originals. Images that already have a corresponding `.ocr.txt` file are skipped automatically.
+Process every image in a folder at once. Output files are placed alongside the originals and named based on each image's basename. Images whose output files for all requested formats already exist are skipped automatically.
 
 ```bash
 python merlin_ocr.py --folder path/to/images/
@@ -73,14 +75,42 @@ python merlin_ocr.py --folder path/to/images/
 | Argument | Default | Description |
 |---|---|---|
 | `input_image` | *(positional)* | Path to the screenshot image file. Cannot be combined with `--folder`. |
-| `output_file` | *(positional)* | Path for the output text file. Cannot be combined with `--folder`. |
-| `--folder` | — | Process all images in this directory. Output files are named `<image>.ocr.txt`. Cannot be combined with `input_image` / `output_file`. |
+| `output_file` | *(positional, optional)* | Path for the txt output file. If omitted, derived from `input_image`. Cannot be combined with `--folder`. |
+| `--folder` | — | Process all images in this directory. Output files are derived from each image name. Cannot be combined with `input_image` / `output_file`. |
+| `--format` | `txt` | Comma-separated list of output formats to produce. Valid values: `txt`, `json`. |
 | `--min-conf` | `0.3` | Minimum word confidence (0.0–1.0) to keep a word. Lower values include more text but also more noise. |
 | `--verbose`, `-v` | off | Print progress and statistics to stderr. |
 
 ### Supported Image Formats
 
 PNG, JPEG, BMP, TIFF, GIF, and WebP.
+
+---
+
+## Output Formats
+
+Use `--format` to control what output files are produced. Multiple formats can be requested by separating them with a comma.
+
+| Format | Output filename | Description |
+|---|---|---|
+| `txt` | `<basename>.ocr.txt` | Plain text, one line per recognized text line. This is the default. |
+| `json` | `<basename>.ocr.json` | Structured JSON containing every recognized word along with its bounding box coordinates and confidence score. |
+
+Output files are never overwritten — if a file already exists for a given format it is silently skipped.
+
+### JSON structure
+
+Each word entry in the JSON output looks like this:
+
+```json
+{
+  "text": "Hello",
+  "confidence": 0.9921,
+  "geometry": [[0.10, 0.05], [0.20, 0.12]]
+}
+```
+
+Coordinates are page-relative (0.0–1.0), with `[x0, y0]` at the top-left and `[x1, y1]` at the bottom-right of the bounding box. Words are nested inside lines, lines inside blocks, and blocks inside pages.
 
 ---
 
@@ -104,15 +134,89 @@ bash run_test.sh
 
 Place one or more screenshot images in the `test/` directory, then run the script. It will activate the `merlin` conda environment, process every image in `test/`, and produce `.ocr.txt` files next to each image.
 
+### `run_test_view.sh`
+
+Tests the OCR viewer (`merlin_ocr_view.py`) against `test/screenshot.ocr.json`. Produces overlay and synthesize output images in the `test/` directory.
+
+```bash
+bash run_test_view.sh
+```
+
+---
+
+## Visualising OCR Results
+
+`merlin_ocr_view.py` renders the JSON output produced by `merlin_ocr.py` using DocTR's built-in visualization. Two modes are available:
+
+| Mode | Description | Original image required? |
+|---|---|---|
+| `overlay` (default) | Draws colour-coded bounding boxes on the original screenshot (blocks=green, lines=red, words=blue). Interactive mode shows word text and confidence on hover. | Yes |
+| `synthesize` | Reconstructs the page layout on a blank white canvas using only the text and geometry data. | No |
+
+### Viewer usage
+
+```bash
+python merlin_ocr_view.py <ocr_json> [--mode overlay|synthesize] [--output FILE] [--draw-proba]
+```
+
+| Argument | Default | Description |
+|---|---|---|
+| `ocr_json` | *(positional)* | Path to the `.ocr.json` file. |
+| `--mode` | `overlay` | Visualization mode: `overlay` or `synthesize`. |
+| `--output`, `-o` | *(interactive)* | Save to a file (PNG, JPEG, etc.) instead of displaying a matplotlib window. |
+| `--draw-proba` | off | (synthesize mode) Colour words by confidence: blue = high, red = low. |
+
+### Viewer examples
+
+**Interactive overlay with hoverable bounding boxes:**
+
+```bash
+python merlin_ocr_view.py test/screenshot.ocr.json
+```
+
+**Save overlay to a PNG file:**
+
+```bash
+python merlin_ocr_view.py test/screenshot.ocr.json --output overlay.png
+```
+
+**Synthesize text layout (no original image needed):**
+
+```bash
+python merlin_ocr_view.py test/screenshot.ocr.json --mode synthesize
+```
+
+**Synthesize with confidence colouring, saved to file:**
+
+```bash
+python merlin_ocr_view.py test/screenshot.ocr.json --mode synthesize --draw-proba --output synth.png
+```
+
 ---
 
 ## Examples
 
-**Basic conversion:**
+**Basic conversion (plain text only):**
 
 ```bash
 conda activate merlin
-python merlin_ocr.py screenshot.png output.txt
+python merlin_ocr.py screenshot.png
+```
+
+**Produce both plain text and JSON with bounding boxes in one call:**
+
+```bash
+python merlin_ocr.py screenshot.png --format txt,json
+```
+
+This writes two output files:
+- `screenshot.ocr.txt` — plain text
+- `screenshot.ocr.json` — structured data with word positions
+
+**JSON output only:**
+
+```bash
+python merlin_ocr.py screenshot.png --format json
 ```
 
 **Verbose single image with stricter confidence:**
@@ -121,7 +225,13 @@ python merlin_ocr.py screenshot.png output.txt
 python merlin_ocr.py screenshot.png output.txt --verbose --min-conf 0.5
 ```
 
-**Batch-process a directory:**
+**Batch-process a directory, producing both txt and JSON for every image:**
+
+```bash
+python merlin_ocr.py --folder ./screenshots/ --format txt,json --verbose
+```
+
+**Batch-process a directory (txt only):**
 
 ```bash
 python merlin_ocr.py --folder ./screenshots/ --verbose

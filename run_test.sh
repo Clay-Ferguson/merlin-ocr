@@ -10,4 +10,4 @@ CONDA_BASE="$(conda info --base 2>/dev/null || echo "$HOME/miniconda3")"
 source "$CONDA_BASE/etc/profile.d/conda.sh"
 conda activate merlin
 
-python "$SCRIPT_DIR/merlin_ocr.py" --folder "$TEST_DIR" --verbose
+python "$SCRIPT_DIR/merlin_ocr.py" --folder "$TEST_DIR" --verbose --format txt,json

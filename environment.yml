@@ -7,3 +7,5 @@ dependencies:
   - pip
   - pip:
     - "python-doctr[torch]"
+    - matplotlib
+    - mplcursors
