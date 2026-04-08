@@ -10,6 +10,7 @@ import argparse
 import os
 import sys
 
+import torch
 from doctr.io import DocumentFile
 from doctr.models import ocr_predictor
 
@@ -33,6 +34,17 @@ def get_model(verbose=False):
             assume_straight_pages=True,
             preserve_aspect_ratio=True,
         )
+        # Compile the detection and recognition sub-models for faster
+        # CPU inference (uses Intel-upstreamed optimisations in PyTorch ≥2.9).
+        if hasattr(_model, "det_predictor") and hasattr(_model, "reco_predictor"):
+            try:
+                _model.det_predictor.model = torch.compile(_model.det_predictor.model)
+                _model.reco_predictor.model = torch.compile(_model.reco_predictor.model)
+                if verbose:
+                    print("torch.compile() applied to detection & recognition models", file=sys.stderr)
+            except Exception as exc:
+                if verbose:
+                    print(f"torch.compile() unavailable, running eagerly: {exc}", file=sys.stderr)
     return _model
 
 
@@ -66,7 +78,8 @@ def ocr_image(image_path, args):
     model = get_model(verbose=args.verbose)
 
     doc = DocumentFile.from_images(image_path)
-    result = model(doc)
+    with torch.inference_mode():
+        result = model(doc)
 
     lines = []
     total_words = 0
