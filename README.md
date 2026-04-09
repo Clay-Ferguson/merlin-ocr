@@ -1,10 +1,12 @@
 # Merlin OCR
 
-**Screenshot to plain text using deep learning.**
+**Extract text from images using deep learning.**
 
-Merlin OCR converts screenshot images into plain-text files using [DocTR](https://github.com/mindee/doctr), a deep-learning OCR engine. It detects and recognizes text in images — including colored text like hyperlinks, small superscripts, and text on dark backgrounds — and outputs clean, searchable plain text.
+Merlin OCR uses [DocTR](https://github.com/mindee/doctr), a deep-learning OCR engine, to detect and extract text from screenshots and other images. It handles typical UI content well, including colored text such as hyperlinks, small superscripts, and text on dark backgrounds.
 
-This makes it useful for extracting text from web pages, terminal screenshots, code editors, documentation, and any UI where you need to search or grep the text content.
+The extracted text can be written out as plain-text sidecar files, structured JSON with bounding boxes and confidence scores, or embedded directly into the image metadata for long-term association with the source image. That embedding mode is useful for search, indexing, and archival workflows where the text should stay attached to the image itself.
+
+This makes Merlin OCR useful for web pages, terminal screenshots, code editors, documentation, and other image-based content where you want the text to become searchable without losing the original image.
 
 ---
 
