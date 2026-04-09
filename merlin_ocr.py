@@ -180,6 +180,11 @@ def parse_args():
         help="Embed OCR text into image metadata (requires exiftool).",
     )
     parser.add_argument(
+        "--recursive", "-r",
+        action="store_true",
+        help="When used with --folder, recurse into subfolders.",
+    )
+    parser.add_argument(
         "--min-conf",
         type=float,
         default=0.3,
@@ -329,12 +334,19 @@ def process_folder(folder, args):
         print(f"ERROR: '{folder}' is not a directory.", file=sys.stderr)
         sys.exit(1)
 
-    entries = sorted(os.listdir(folder))
-    images = [
-        f for f in entries
-        if os.path.isfile(os.path.join(folder, f))
-        and os.path.splitext(f)[1].lower() in IMAGE_EXTENSIONS
-    ]
+    # Collect image paths — recursively via os.walk or top-level only.
+    images = []
+    if args.recursive:
+        for dirpath, _dirnames, filenames in os.walk(folder):
+            for f in filenames:
+                if os.path.splitext(f)[1].lower() in IMAGE_EXTENSIONS:
+                    images.append(os.path.join(dirpath, f))
+    else:
+        for f in os.listdir(folder):
+            full = os.path.join(folder, f)
+            if os.path.isfile(full) and os.path.splitext(f)[1].lower() in IMAGE_EXTENSIONS:
+                images.append(full)
+    images.sort()
 
     if not images:
         print(f"No image files found in '{folder}'.", file=sys.stderr)
@@ -343,27 +355,27 @@ def process_folder(folder, args):
     skipped = 0
     processed = 0
 
-    for img_name in images:
-        img_path = os.path.join(folder, img_name)
+    for img_path in images:
+        rel_name = os.path.relpath(img_path, folder)
         out_paths = get_output_paths(img_path, args)
 
         # When --embed is active the metadata sentinel is the authoritative
         # "already done" indicator; otherwise fall back to sidecar-file checks.
         if args.embed and is_already_ocred(img_path):
             if args.verbose:
-                print(f"Skipping {img_name} — already embedded", file=sys.stderr)
+                print(f"Skipping {rel_name} — already embedded", file=sys.stderr)
             skipped += 1
             continue
 
         if not args.embed and out_paths and all(os.path.exists(p) for p in out_paths.values()):
             if args.verbose:
                 names = ", ".join(os.path.basename(p) for p in out_paths.values())
-                print(f"Skipping {img_name} — all outputs already exist: {names}", file=sys.stderr)
+                print(f"Skipping {rel_name} — all outputs already exist: {names}", file=sys.stderr)
             skipped += 1
             continue
 
         out_names = " + ".join(os.path.basename(p) for p in out_paths.values())
-        print(f"Processing {img_name} → {out_names}", file=sys.stderr)
+        print(f"Processing {rel_name} → {out_names}", file=sys.stderr)
         process_single_image(img_path, args)
         processed += 1
 
