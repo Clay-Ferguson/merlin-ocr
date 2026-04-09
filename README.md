@@ -69,6 +69,12 @@ Process every image in a folder at once. Output files are placed alongside the o
 python merlin_ocr.py --folder path/to/images/
 ```
 
+Add `--recursive` (or `-r`) to also process images in all subfolders:
+
+```bash
+python merlin_ocr.py --folder path/to/images/ --recursive
+```
+
 ---
 
 ## Command-Line Arguments
@@ -78,6 +84,7 @@ python merlin_ocr.py --folder path/to/images/
 | `input_image` | *(positional)* | Path to the screenshot image file. Cannot be combined with `--folder`. |
 | `output_file` | *(positional, optional)* | Path for the txt output file. If omitted, derived from `input_image`. Cannot be combined with `--folder`. |
 | `--folder` | — | Process all images in this directory. Output files are derived from each image name. Cannot be combined with `input_image` / `output_file`. |
+| `--recursive`, `-r` | off | When used with `--folder`, recurse into subfolders. |
 | `--format` | `txt` | Comma-separated list of output formats to produce. Valid values: `txt`, `json`. |
 | `--embed` | off | Embed OCR text into the image file's metadata using `exiftool`. See [Metadata Embedding](#metadata-embedding) below. |
 | `--min-conf` | `0.3` | Minimum word confidence (0.0–1.0) to keep a word. Lower values include more text but also more noise. |
