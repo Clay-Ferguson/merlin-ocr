@@ -9,7 +9,9 @@ to extract text from screenshot images and write it as plain text.
 import argparse
 import json
 import os
+import subprocess
 import sys
+import tempfile
 
 import torch
 from doctr.io import DocumentFile
@@ -17,6 +19,15 @@ from doctr.models import ocr_predictor
 
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tiff", ".tif", ".gif", ".webp"}
+
+# Mapping of file extensions to the group-qualified exiftool tag used for embedding.
+# PNG uses native iTXt chunks; JPEG uses XMP Dublin Core.
+EMBED_TAG_MAP = {
+    ".png":  "PNG:Description",
+    ".jpg":  "XMP-dc:Description",
+    ".jpeg": "XMP-dc:Description",
+}
+MERLIN_SENTINEL = "merlin_ocr"
 
 # Lazy-initialised global model (loaded once, reused across images in --folder mode)
 _model = None
@@ -49,6 +60,99 @@ def get_model(verbose=False):
     return _model
 
 
+# ---------------------------------------------------------------------------
+#  ExifTool helpers (used only when --embed is active)
+# ---------------------------------------------------------------------------
+
+def ensure_exiftool():
+    """Verify that exiftool is installed and reachable on $PATH."""
+    try:
+        subprocess.run(
+            ["exiftool", "-ver"],
+            capture_output=True, check=True,
+        )
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        print(
+            "ERROR: 'exiftool' is not installed or not on $PATH.\n"
+            "Install it with:  sudo apt install libimage-exiftool-perl",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+
+def get_embed_tag(file_path):
+    """Return the group-qualified exiftool tag for *file_path*, or None."""
+    ext = os.path.splitext(file_path)[1].lower()
+    return EMBED_TAG_MAP.get(ext)
+
+
+def read_description(file_path):
+    """Read the current Description metadata from *file_path* via exiftool."""
+    tag = get_embed_tag(file_path)
+    if tag is None:
+        return ""
+    try:
+        result = subprocess.run(
+            ["exiftool", "-s3", f"-{tag}", file_path],
+            capture_output=True, text=True,
+        )
+        return result.stdout.strip()
+    except Exception:
+        return ""
+
+
+def is_already_ocred(file_path):
+    """Return True if the image already contains Merlin OCR text in its Description."""
+    return MERLIN_SENTINEL in read_description(file_path)
+
+
+def embed_ocr_text(file_path, text, verbose=False):
+    """Write OCR text into the image's Description metadata via exiftool."""
+    tag = get_embed_tag(file_path)
+    if tag is None:
+        if verbose:
+            print(
+                f"  Skipping embed for {os.path.basename(file_path)} "
+                f"— unsupported format for metadata embedding",
+                file=sys.stderr,
+            )
+        return
+
+    existing = read_description(file_path)
+    if MERLIN_SENTINEL in existing:
+        return  # already embedded (defensive)
+
+    merlin_value = f"{MERLIN_SENTINEL}: {text}"
+    new_value = f"{existing}\n{merlin_value}" if existing else merlin_value
+
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".txt", encoding="utf-8", delete=False,
+        ) as tmp:
+            tmp.write(new_value)
+            tmp_path = tmp.name
+
+        result = subprocess.run(
+            ["exiftool", "-overwrite_original", f"-{tag}<={tmp_path}", file_path],
+            capture_output=True, text=True,
+        )
+        if result.returncode != 0:
+            print(
+                f"  WARNING: exiftool failed for {file_path}: {result.stderr.strip()}",
+                file=sys.stderr,
+            )
+        elif verbose:
+            print(f"  Embedded OCR text into {os.path.basename(file_path)}", file=sys.stderr)
+    finally:
+        if tmp_path is not None:
+            os.unlink(tmp_path)
+
+
+# ---------------------------------------------------------------------------
+#  CLI
+# ---------------------------------------------------------------------------
+
 def parse_args():
     parser = argparse.ArgumentParser(
         description="OCR a screenshot image and produce output in one or more formats."
@@ -66,8 +170,14 @@ def parse_args():
     )
     parser.add_argument(
         "--format",
-        default="txt",
-        help="Comma-separated list of output formats: txt, json (default: txt).",
+        default=None,
+        help="Comma-separated list of output formats: txt, json. "
+             "Defaults to 'txt' unless --embed is used (then no sidecars by default).",
+    )
+    parser.add_argument(
+        "--embed",
+        action="store_true",
+        help="Embed OCR text into image metadata (requires exiftool).",
     )
     parser.add_argument(
         "--min-conf",
@@ -82,11 +192,19 @@ def parse_args():
     )
     args = parser.parse_args()
 
+    # When --embed is used without an explicit --format, skip sidecar files.
+    # When --embed is NOT used, default to txt sidecars as before.
+    if args.format is None:
+        args.format = "" if args.embed else "txt"
+
     valid_formats = {"txt", "json"}
-    args.formats = [f.strip().lower() for f in args.format.split(",")]
+    args.formats = [f.strip().lower() for f in args.format.split(",") if f.strip()]
     unknown = [f for f in args.formats if f not in valid_formats]
     if unknown:
         parser.error(f"Unknown format(s): {', '.join(unknown)}. Valid options: txt, json")
+
+    if not args.formats and not args.embed:
+        parser.error("No output requested. Use --format and/or --embed.")
 
     return args
 
@@ -171,11 +289,18 @@ def get_output_paths(input_image, args):
 
 def process_single_image(input_image, args):
     """Run the full OCR pipeline on one image and write output in each requested format."""
+    # --embed skip check: if metadata already contains our sentinel, skip entirely.
+    if args.embed and is_already_ocred(input_image):
+        if args.verbose:
+            print(f"Skipping {os.path.basename(input_image)} — already embedded", file=sys.stderr)
+        return
+
     if args.verbose:
         print(f"Processing: {input_image}", file=sys.stderr)
 
     pages = ocr_image(input_image, args)
     output_paths = get_output_paths(input_image, args)
+    txt_content = None
 
     for fmt, out_path in output_paths.items():
         if os.path.exists(out_path):
@@ -183,10 +308,19 @@ def process_single_image(input_image, args):
                 print(f"Skipping {os.path.basename(out_path)} — already exists", file=sys.stderr)
             continue
         content = render_txt(pages) if fmt == "txt" else render_json(pages, input_image)
+        if fmt == "txt":
+            txt_content = content
         with open(out_path, "w", encoding="utf-8") as f:
             f.write(content)
         if args.verbose:
             print(f"Output written to: {out_path}", file=sys.stderr)
+
+    # Embed OCR text into image metadata if requested.
+    if args.embed:
+        if txt_content is None:
+            txt_content = render_txt(pages)
+        embed_text = txt_content.strip() or "[none]"
+        embed_ocr_text(input_image, embed_text, verbose=args.verbose)
 
 
 def process_folder(folder, args):
@@ -213,7 +347,15 @@ def process_folder(folder, args):
         img_path = os.path.join(folder, img_name)
         out_paths = get_output_paths(img_path, args)
 
-        if all(os.path.exists(p) for p in out_paths.values()):
+        # When --embed is active the metadata sentinel is the authoritative
+        # "already done" indicator; otherwise fall back to sidecar-file checks.
+        if args.embed and is_already_ocred(img_path):
+            if args.verbose:
+                print(f"Skipping {img_name} — already embedded", file=sys.stderr)
+            skipped += 1
+            continue
+
+        if not args.embed and out_paths and all(os.path.exists(p) for p in out_paths.values()):
             if args.verbose:
                 names = ", ".join(os.path.basename(p) for p in out_paths.values())
                 print(f"Skipping {img_name} — all outputs already exist: {names}", file=sys.stderr)
@@ -244,6 +386,9 @@ def main():
             file=sys.stderr,
         )
         sys.exit(1)
+
+    if args.embed:
+        ensure_exiftool()
 
     if args.verbose:
         print("--- Merlin OCR (DocTR) ---", file=sys.stderr)

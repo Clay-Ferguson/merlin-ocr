@@ -21,6 +21,7 @@ This makes it useful for extracting text from web pages, terminal screenshots, c
 
 - **Conda** (Miniconda, Anaconda, or Miniforge)
 - Python 3.12 with `python-doctr[torch]` (installed automatically via the conda environment)
+- **exiftool** *(optional, required only for `--embed`)* — install with `sudo apt install libimage-exiftool-perl`
 
 ### Quick Setup
 
@@ -78,6 +79,7 @@ python merlin_ocr.py --folder path/to/images/
 | `output_file` | *(positional, optional)* | Path for the txt output file. If omitted, derived from `input_image`. Cannot be combined with `--folder`. |
 | `--folder` | — | Process all images in this directory. Output files are derived from each image name. Cannot be combined with `input_image` / `output_file`. |
 | `--format` | `txt` | Comma-separated list of output formats to produce. Valid values: `txt`, `json`. |
+| `--embed` | off | Embed OCR text into the image file's metadata using `exiftool`. See [Metadata Embedding](#metadata-embedding) below. |
 | `--min-conf` | `0.3` | Minimum word confidence (0.0–1.0) to keep a word. Lower values include more text but also more noise. |
 | `--verbose`, `-v` | off | Print progress and statistics to stderr. |
 
@@ -97,6 +99,37 @@ Use `--format` to control what output files are produced. Multiple formats can b
 | `json` | `<basename>.ocr.json` | Structured JSON containing every recognized word along with its bounding box coordinates and confidence score. |
 
 Output files are never overwritten — if a file already exists for a given format it is silently skipped.
+
+---
+
+## Metadata Embedding
+
+The `--embed` flag writes the OCR plain text directly into the image file's metadata, making the image itself searchable by desktop search tools (e.g. GNOME Tracker), file managers, and other applications that index image metadata.
+
+### How it works
+
+- **PNG files** — text is stored in the native `Description` iTXt chunk (`PNG:Description`), which supports UTF-8.
+- **JPEG files** — text is stored in the XMP Dublin Core Description field (`XMP-dc:Description`), which supports UTF-8 with no practical size limit.
+- All metadata read/write operations are performed via `exiftool` subprocess calls.
+- The `-overwrite_original` flag is used, so no `_original` backup files are created.
+
+### Skip logic
+
+To avoid redundant OCR processing, Merlin checks the image's existing `Description` metadata before running OCR:
+
+- If the description contains the sentinel string `merlin_ocr`, the image is considered already processed and is **skipped**.
+- If the description exists but does **not** contain `merlin_ocr`, the OCR text is **appended** (preserving whatever was already there) with the prefix `merlin_ocr:`.
+- If there is no description, the OCR text is written as `merlin_ocr: <text>`.
+
+This means pre-existing descriptions written by other tools (cameras, photo editors, etc.) are never overwritten.
+
+### Combining with sidecar output
+
+`--embed` is additive — sidecar files (`.ocr.txt`, `.ocr.json`) are still produced according to `--format`. When `--embed` is active, the metadata sentinel check is the skip trigger; sidecar-file existence checks are still used when `--embed` is not set.
+
+### Supported formats for embedding
+
+Only **PNG** and **JPEG** files support metadata embedding. Other image formats are processed normally for sidecar output but embedding is skipped with a warning.
 
 ### JSON structure
 
@@ -235,6 +268,25 @@ python merlin_ocr.py --folder ./screenshots/ --format txt,json --verbose
 
 ```bash
 python merlin_ocr.py --folder ./screenshots/ --verbose
+```
+
+**Embed OCR text into a single image's metadata:**
+
+```bash
+python merlin_ocr.py screenshot.png --embed --verbose
+```
+
+**Batch-embed OCR text into all images in a folder (also produce sidecars):**
+
+```bash
+python merlin_ocr.py --folder ./screenshots/ --embed --format txt,json --verbose
+```
+
+**Verify embedded text with exiftool:**
+
+```bash
+exiftool -s3 -PNG:Description screenshot.png       # for PNG
+exiftool -s3 -XMP-dc:Description photo.jpg          # for JPEG
 ```
 
 ---
